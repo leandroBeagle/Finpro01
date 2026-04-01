@@ -1,0 +1,78 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx}'],
+  darkMode: 'class',
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+      },
+      colors: {
+        brand: {
+          50: '#F0EAFF',
+          100: '#DDD1FF',
+          200: '#BBA3FF',
+          300: '#9975FF',
+          400: '#7B4DFF',
+          500: '#6C3AFF',
+          600: '#5A2DE6',
+          700: '#4520B3',
+          800: '#311680',
+          900: '#1D0D4D',
+        },
+        surface: {
+          0: 'var(--surface-0)',
+          1: 'var(--surface-1)',
+          2: 'var(--surface-2)',
+          3: 'var(--surface-3)',
+        },
+        accent: {
+          green: '#00D68F',
+          'green-soft': '#E6FBF3',
+          red: '#FF4757',
+          'red-soft': '#FFF0F1',
+          amber: '#FFAA2C',
+          'amber-soft': '#FFF8EC',
+          blue: '#3B82F6',
+          'blue-soft': '#EFF6FF',
+          purple: '#6C3AFF',
+          'purple-soft': '#F0EAFF',
+          pink: '#EC4899',
+          'pink-soft': '#FDF2F8',
+          teal: '#14B8A6',
+          'teal-soft': '#F0FDFA',
+        },
+      },
+      borderRadius: {
+        '2xl': '1rem',
+        '3xl': '1.25rem',
+        '4xl': '1.5rem',
+      },
+      boxShadow: {
+        'card': '0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.06)',
+        'card-hover': '0 10px 25px rgba(0,0,0,0.06), 0 4px 10px rgba(0,0,0,0.04)',
+        'modal': '0 25px 60px rgba(0,0,0,0.12), 0 10px 20px rgba(0,0,0,0.08)',
+        'glow-brand': '0 0 40px rgba(108,58,255,0.15)',
+        'glow-green': '0 0 40px rgba(0,214,143,0.15)',
+      },
+      animation: {
+        'fade-in': 'fadeIn 0.5s ease-out',
+        'slide-up': 'slideUp 0.5s ease-out',
+        'slide-right': 'slideRight 0.3s ease-out',
+        'scale-in': 'scaleIn 0.3s ease-out',
+        'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
+        'shimmer': 'shimmer 2s linear infinite',
+      },
+      keyframes: {
+        fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+        slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+        slideRight: { '0%': { opacity: '0', transform: 'translateX(-20px)' }, '100%': { opacity: '1', transform: 'translateX(0)' } },
+        scaleIn: { '0%': { opacity: '0', transform: 'scale(0.95)' }, '100%': { opacity: '1', transform: 'scale(1)' } },
+        pulseSoft: { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.7' } },
+        shimmer: { '0%': { backgroundPosition: '-200% 0' }, '100%': { backgroundPosition: '200% 0' } },
+      },
+    },
+  },
+  plugins: [],
+}
