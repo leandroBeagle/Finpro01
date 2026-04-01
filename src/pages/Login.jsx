@@ -5,9 +5,9 @@ import { Lock, Mail, Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 export default function Login() {
-  const { loginLocal, cloudConfigured, cloudSession, cloudLogin, cloudSignup, cloudUnlock } = useApp()
+  const { loginLocal, cloudConfigured, cloudSession, cloudLogin, cloudSignup, cloudUnlock, cloudOnly } = useApp()
   const navigate = useNavigate()
-  const [mode, setMode] = useState(() => (cloudConfigured ? 'cloud' : 'local'))
+  const [mode, setMode] = useState(() => (cloudConfigured || cloudOnly ? 'cloud' : 'local'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,7 +26,7 @@ export default function Login() {
     setIsLoading(true)
 
     try {
-      if (mode === 'cloud' && cloudConfigured) {
+      if ((mode === 'cloud' || cloudOnly) && cloudConfigured) {
         const res = cloudSession ? await cloudUnlock(password) : await cloudLogin(email, password)
         if (!res?.ok) {
           setError(res?.error || 'Não foi possível entrar.')
@@ -34,6 +34,12 @@ export default function Login() {
           return
         }
         navigate('/')
+        return
+      }
+
+      if (cloudOnly && !cloudConfigured) {
+        setError('Cloud não configurado neste ambiente.')
+        setIsLoading(false)
         return
       }
 
@@ -72,7 +78,7 @@ export default function Login() {
 
         <div className="glass-card p-8 border border-zinc-200 dark:border-zinc-800 shadow-2xl">
           <form onSubmit={handleSubmit} className="space-y-5">
-            {cloudConfigured && (
+            {cloudConfigured && !cloudOnly && (
               <div className="flex gap-2 p-1 rounded-2xl" style={{ background: 'var(--surface-1)' }}>
                 <button
                   type="button"

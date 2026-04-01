@@ -41,6 +41,10 @@ export default function SettingsPage() {
     lockedMonths,
     lockMonth,
     unlockMonth,
+    cloudConfigured,
+    cloudEnabled,
+    cloudStatus,
+    cloudResetCurrentUser,
   } = useApp()
 
   const fileInputRef = useRef(null)
@@ -72,9 +76,12 @@ export default function SettingsPage() {
   const isUserOpen = modalOpen?.id === 'settings-user'
   const isResetOpen = modalOpen?.id === 'settings-reset'
   const isCostCenterOpen = modalOpen?.id === 'settings-cost-center'
+  const isCloudResetOpen = modalOpen?.id === 'settings-cloud-reset'
 
   const [profileName, setProfileName] = useState('')
   const [profileEmail, setProfileEmail] = useState('')
+  const [cloudResetBusy, setCloudResetBusy] = useState(false)
+  const [cloudResetError, setCloudResetError] = useState('')
 
   const [editingEntityId, setEditingEntityId] = useState(null)
   const [entityName, setEntityName] = useState('')
@@ -717,6 +724,20 @@ export default function SettingsPage() {
           <button className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-xl transition-colors" style={{ background: 'rgba(255,71,87,0.12)', color: '#FF4757' }} onClick={() => openModal('settings-reset')}>
             <Trash2 size={16} /> Restaurar padrão
           </button>
+          {cloudConfigured && (
+            <button
+              className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+              style={{ background: 'rgba(255,71,87,0.12)', color: '#FF4757' }}
+              onClick={() => {
+                setCloudResetError('')
+                openModal('settings-cloud-reset')
+              }}
+              disabled={!cloudEnabled}
+              type="button"
+            >
+              <Trash2 size={16} /> Zerar cofre cloud (usuário atual)
+            </button>
+          )}
         </div>
 
         <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={onRestoreFile} />
@@ -988,6 +1009,54 @@ export default function SettingsPage() {
 
               <button className="btn-primary text-sm" onClick={submitUser}>
                 {editingUserId ? 'Salvar' : 'Criar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isCloudResetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={closeModal}>
+          <div className="absolute inset-0 bg-black/30 backdrop-blur-sm animate-fade-in" />
+          <div
+            className="relative w-full max-w-xl rounded-3xl p-6 animate-scale-in shadow-modal"
+            style={{ background: 'var(--surface-0)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>Zerar cofre cloud</h2>
+              <button onClick={closeModal} className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors">
+                <X size={20} style={{ color: 'var(--text-muted)' }} />
+              </button>
+            </div>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              Isso apaga todos os dados do usuário atual no cloud e reinicia do zero. Use apenas se tiver certeza.
+            </p>
+            {cloudResetError && (
+              <div className="mt-4 p-3 rounded-xl" style={{ background: 'rgba(255,71,87,0.12)', color: '#FF4757' }}>
+                {cloudResetError}
+              </div>
+            )}
+            <div className="flex gap-3 mt-6">
+              <button className="btn-secondary text-sm flex-1" onClick={closeModal} disabled={cloudResetBusy}>Cancelar</button>
+              <button
+                className="text-sm flex-1 px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+                style={{ background: 'rgba(255,71,87,0.14)', color: '#FF4757' }}
+                disabled={cloudResetBusy}
+                onClick={async () => {
+                  setCloudResetError('')
+                  setCloudResetBusy(true)
+                  const res = await cloudResetCurrentUser()
+                  if (!res?.ok) {
+                    setCloudResetError(res?.error || 'Falha ao zerar o cofre cloud.')
+                    setCloudResetBusy(false)
+                    return
+                  }
+                  setCloudResetBusy(false)
+                  closeModal()
+                }}
+              >
+                {cloudResetBusy ? 'Zerando...' : 'Zerar'}
               </button>
             </div>
           </div>

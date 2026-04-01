@@ -63,6 +63,8 @@ const userAllowedEntityIds = (user, entities) => {
 
 const DEFAULT_WORKSPACE = 'ws-default'
 const NO_ENTITY = 'none'
+const CLOUD_ONLY = String(import.meta.env.VITE_CLOUD_ONLY || '').trim().toLowerCase() === '1'
+  || String(import.meta.env.VITE_CLOUD_ONLY || '').trim().toLowerCase() === 'true'
 
 const getWorkspaceIdForUser = (user) => {
   const raw = String(user?.workspaceId || '').trim()
@@ -389,6 +391,7 @@ export function AppProvider({ children }) {
 
   const [state, setState] = useState(() => {
     const fallback = createDefaultState()
+    if (CLOUD_ONLY) return fallback
     try {
       const raw = localStorage.getItem(storageKey)
       if (!raw) return fallback
@@ -3221,6 +3224,7 @@ export function AppProvider({ children }) {
   }, [isDark])
 
   useEffect(() => {
+    if (CLOUD_ONLY) return
     try {
       const persistable = { ...state, ui: { ...state.ui, isAuthenticated: false } }
       const json = JSON.stringify(persistable)
@@ -3250,6 +3254,7 @@ export function AppProvider({ children }) {
   const [recoverySource, setRecoverySource] = useState(null)
 
   useEffect(() => {
+    if (CLOUD_ONLY) return
     // If the state is initial but there is a recovery point, show the recovery option
     const isInitial = state.data.entities.length <= 1 && state.data.transactions.length === 0
     if (isInitial) {
@@ -3486,6 +3491,46 @@ export function AppProvider({ children }) {
     }))
   }, [])
 
+  const cloudResetCurrentUser = useCallback(async () => {
+    if (!supabaseConfigured || !supabase) return { ok: false, error: 'Cloud não configurado' }
+    const session = cloudSession || (await supabase.auth.getSession())?.data?.session || null
+    if (!session?.user?.id) return { ok: false, error: 'Sessão expirada. Faça login novamente.' }
+
+    setCloudStatus(prev => ({ ...prev, phase: 'loading', error: null }))
+    try {
+      const target = cloudTableRef.current || { table: 'app_state', userCol: 'user_id', encCol: 'encrypted_state', updatedCol: 'updated_at' }
+      const userId = session.user.id
+
+      const delRes = await supabase
+        .from(target.table)
+        .delete()
+        .eq(target.userCol, userId)
+      if (delRes.error) throw delRes.error
+
+      try {
+        localStorage.removeItem(storageKey)
+        localStorage.removeItem(`${storageKey}:recovery`)
+        localStorage.removeItem(`${storageKey}:snapshot`)
+        localStorage.removeItem(`${storageKey}:snapshot_time`)
+      } catch {
+      }
+
+      const cleanPersistable = createEmptyCloudState({
+        ownerEmail: String(session?.user?.email || '').trim(),
+        ownerName: String(session?.user?.email || '').trim() ? String(session.user.email).split('@')[0] : 'Usuário',
+      })
+      const normalized = normalizeStateWithUsers(cleanPersistable, defaultState)
+      const withAuth = { ...normalized, ui: { ...normalized.ui, isAuthenticated: true } }
+      setCloudEnabled(true)
+      setState(withAuth)
+      setCloudStatus({ phase: 'ready', lastSyncAt: new Date().toISOString(), error: null })
+      return { ok: true }
+    } catch {
+      setCloudStatus(prev => ({ ...prev, phase: 'error', error: 'Falha ao zerar o cofre cloud.' }))
+      return { ok: false, error: 'Falha ao zerar o cofre cloud.' }
+    }
+  }, [cloudSession, defaultState])
+
   useEffect(() => {
     if (!cloudEnabled) return
     if (!supabaseConfigured || !supabase) return
@@ -3534,6 +3579,8 @@ export function AppProvider({ children }) {
       cloudLogin,
       cloudSignup,
       cloudUnlock,
+      cloudResetCurrentUser,
+      cloudOnly: CLOUD_ONLY,
       logout,
       users: visibleUsers,
       currentUser,
