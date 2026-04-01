@@ -1954,6 +1954,9 @@ export function AppProvider({ children }) {
       const bank = payload.bank != null ? String(payload.bank).trim() : existing.bank
       const icon = payload.icon ?? existing.icon ?? null
       const color = payload.color ?? existing.color ?? null
+      const desiredBalanceRaw = payload.balance !== undefined ? Number(payload.balance) : null
+      const desiredBalance = desiredBalanceRaw == null || !Number.isFinite(desiredBalanceRaw) ? null : desiredBalanceRaw
+      const balanceDate = payload.balanceDate || new Date().toISOString().slice(0, 10)
 
       if (!name) return prev
 
@@ -1966,15 +1969,71 @@ export function AppProvider({ children }) {
         color,
       }
 
+      const nextAccountsBase = prev.data.accounts.map(a => a.id === accountId ? nextAcc : a)
+
+      if (desiredBalance == null || desiredBalance < 0) {
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            accounts: nextAccountsBase,
+          },
+        }
+      }
+
+      if (!balanceDate) {
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            accounts: nextAccountsBase,
+          },
+        }
+      }
+
+      if (isLockedMonth(prev.data.lockedMonths, wsId, String(balanceDate).slice(0, 7))) return prev
+
+      const delta = Number((desiredBalance - Number(existing.balance || 0)).toFixed(2))
+      if (delta === 0) {
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            accounts: nextAccountsBase,
+          },
+        }
+      }
+
+      const adjustTx = {
+        id: makeId('tx'),
+        workspaceId: wsId,
+        entityId: existing.entityId,
+        accountId: existing.id,
+        toAccountId: null,
+        categoryId: null,
+        costCenterId: null,
+        contactId: null,
+        type: delta > 0 ? 'income' : 'expense',
+        description: 'Ajuste de saldo',
+        amount: Math.abs(delta),
+        date: balanceDate,
+        status: 'completed',
+        createdAt: new Date().toISOString(),
+        createdBy: user.id,
+      }
+
+      const nextAccounts = applyTransactionToAccounts(nextAccountsBase, adjustTx, 1)
+
       return {
         ...prev,
         data: {
           ...prev.data,
-          accounts: prev.data.accounts.map(a => a.id === accountId ? nextAcc : a),
+          accounts: nextAccounts,
+          transactions: [adjustTx, ...(prev.data.transactions || [])],
         },
       }
     })
-  }, [])
+  }, [applyTransactionToAccounts, makeId])
 
   const deleteAccount = useCallback((accountId) => {
     if (!accountId) return
@@ -1982,21 +2041,60 @@ export function AppProvider({ children }) {
       const user = getUserById(prev.data, prev.ui.currentUserId) || prev.data.users?.[0] || null
       if (!user) return prev
       const wsId = getWorkspaceIdForUser(user)
-      const hasTx = prev.data.transactions.some(t => inWorkspace(t, wsId) && (t.accountId === accountId || t.toAccountId === accountId))
-      if (hasTx) return prev
       const existing = prev.data.accounts.find(a => a.id === accountId && inWorkspace(a, wsId))
       if (!existing) return prev
       if (!userCanEditEntity(user, existing.entityId)) return prev
+
+      const relatedTxs = (prev.data.transactions || []).filter(t =>
+        inWorkspace(t, wsId) && (t.accountId === accountId || t.toAccountId === accountId)
+      )
+
+      const relatedTxIdSet = new Set(relatedTxs.map(t => t.id))
+      let accounts = prev.data.accounts
+      relatedTxs.forEach(tx => {
+        accounts = applyTransactionToAccounts(accounts, tx, -1)
+      })
+
+      const nextTransactions = (prev.data.transactions || []).filter(t => !(inWorkspace(t, wsId) && relatedTxIdSet.has(t.id)))
+      const nextBills = (prev.data.bills || []).map(b => {
+        if (!inWorkspace(b, wsId)) return b
+        const next = { ...b }
+        if (next.paidAccountId === accountId) next.paidAccountId = null
+        if (next.paidTransactionId && relatedTxIdSet.has(next.paidTransactionId)) next.paidTransactionId = null
+        return next
+      })
+      const nextReceivables = (prev.data.receivables || []).map(r => {
+        if (!inWorkspace(r, wsId)) return r
+        const next = { ...r }
+        if (next.receivedAccountId === accountId) next.receivedAccountId = null
+        if (next.receivedTransactionId && relatedTxIdSet.has(next.receivedTransactionId)) next.receivedTransactionId = null
+        return next
+      })
+
+      const nextCreditCards = (prev.data.creditCards || []).map(card => {
+        if (!inWorkspace(card, wsId)) return card
+        const purchases = (card.purchases || []).map(p => {
+          const next = { ...p }
+          if (next.accountId === accountId) next.accountId = null
+          if (next.transactionId && relatedTxIdSet.has(next.transactionId)) next.transactionId = null
+          return next
+        })
+        return { ...card, purchases }
+      })
 
       return {
         ...prev,
         data: {
           ...prev.data,
-          accounts: prev.data.accounts.filter(a => !(a.id === accountId && inWorkspace(a, wsId))),
+          accounts: accounts.filter(a => !(a.id === accountId && inWorkspace(a, wsId))),
+          transactions: nextTransactions,
+          bills: nextBills,
+          receivables: nextReceivables,
+          creditCards: nextCreditCards,
         },
       }
     })
-  }, [])
+  }, [applyTransactionToAccounts])
 
   const updateReceivable = useCallback((receivableId, payload) => {
     if (!receivableId) return

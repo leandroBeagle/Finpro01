@@ -37,10 +37,11 @@ export default function Accounts() {
   const [color, setColor] = useState('#14B8A6')
   const [initialBalanceInput, setInitialBalanceInput] = useState('')
   const [initialBalanceDate, setInitialBalanceDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [balanceInput, setBalanceInput] = useState('')
+  const [balanceDate, setBalanceDate] = useState(() => new Date().toISOString().slice(0, 10))
 
   const canDelete = useMemo(() => {
-    if (!editingId) return true
-    return !transactions.some(t => t.accountId === editingId || t.toAccountId === editingId)
+    return true
   }, [editingId, transactions])
 
   useEffect(() => {
@@ -59,6 +60,8 @@ export default function Accounts() {
       setColor(acc.color || bankColors[acc.icon] || '#14B8A6')
       setInitialBalanceInput('')
       setInitialBalanceDate(new Date().toISOString().slice(0, 10))
+      setBalanceInput(String(acc.balance ?? ''))
+      setBalanceDate(new Date().toISOString().slice(0, 10))
       return
     }
 
@@ -74,6 +77,8 @@ export default function Accounts() {
     setColor('#14B8A6')
     setInitialBalanceInput('')
     setInitialBalanceDate(new Date().toISOString().slice(0, 10))
+    setBalanceInput('')
+    setBalanceDate(new Date().toISOString().slice(0, 10))
   }, [activeEntity, entities, isFormOpen, modalOpen])
 
   const parseAmount = (value) => {
@@ -98,12 +103,16 @@ export default function Accounts() {
     if (!entityId || entityId === 'all') return
 
     if (editingId) {
+      const desiredBalance = balanceInput.trim() !== '' ? parseAmount(balanceInput) : null
+      if (desiredBalance != null && (!Number.isFinite(desiredBalance) || desiredBalance < 0)) return
       updateAccount(editingId, {
         name: trimmedName,
         type,
         bank: bank || null,
         icon,
         color,
+        balance: desiredBalance != null ? desiredBalance : undefined,
+        balanceDate: balanceDate || new Date().toISOString().slice(0, 10),
       })
       closeModal()
       return
@@ -272,8 +281,6 @@ export default function Accounts() {
                   <button
                     onClick={remove}
                     className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors"
-                    style={!canDelete ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                    disabled={!canDelete}
                   >
                     <Trash2 size={18} style={{ color: '#FF4757' }} />
                   </button>
@@ -305,6 +312,33 @@ export default function Accounts() {
                 </label>
                 <input className="input-field" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
+
+              {editingId && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
+                      Saldo atual
+                    </label>
+                    <input
+                      className="input-field"
+                      value={balanceInput}
+                      onChange={(e) => setBalanceInput(e.target.value)}
+                      inputMode="decimal"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
+                      Data
+                    </label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      value={balanceDate}
+                      onChange={(e) => setBalanceDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
