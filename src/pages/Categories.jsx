@@ -2,6 +2,76 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Pencil, X, Trash2 } from 'lucide-react'
 import { useApp } from '../contexts/AppContext'
 
+const normalizeText = (value) => {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
+const guessIconForCategory = (name, type) => {
+  const n = normalizeText(name)
+  if (!n) return null
+
+  const has = (...parts) => parts.some(p => n.includes(p))
+
+  if (type === 'income') {
+    if (has('salario', 'salário', 'pro-labore', 'prolabore')) return '💼'
+    if (has('venda', 'vendas', 'faturamento', 'receita')) return '🧾'
+    if (has('freela', 'freelance', 'consultoria')) return '🧑‍💻'
+    if (has('juros', 'rendimentos', 'rendimento', 'dividendo', 'dividendos')) return '💰'
+    if (has('aluguel', 'alugueis', 'aluguéis')) return '🏠'
+    if (has('reembolso')) return '🧷'
+    return null
+  }
+
+  if (has('moradia', 'aluguel', 'condominio', 'condomínio', 'imovel', 'imóvel')) return '🏠'
+  if (has('alimentacao', 'alimentação', 'mercado', 'supermercado', 'restaurante', 'ifood', 'i-food', 'padaria')) return '🍽️'
+  if (has('transporte', 'uber', '99', 'gasolina', 'combustivel', 'combustível', 'estacionamento')) return '🚗'
+  if (has('saude', 'saúde', 'farmacia', 'farmácia', 'medico', 'médico', 'hospital', 'dentista')) return '🩺'
+  if (has('educacao', 'educação', 'escola', 'curso', 'faculdade')) return '🎓'
+  if (has('lazer', 'cinema', 'show', 'streaming', 'spotify', 'netflix', 'prime video', 'prime', 'hbo', 'disney')) return '🎬'
+  if (has('internet', 'telefone', 'celular')) return '📶'
+  if (has('energia', 'luz', 'agua', 'água', 'gas', 'gás')) return '💡'
+  if (has('imposto', 'impostos', 'taxa', 'taxas', 'darf', 'das', 'mei')) return '🧾'
+  if (has('assinatura', 'assinaturas', 'mensalidade')) return '🔁'
+  if (has('shopping', 'compras', 'roupa', 'roupas', 'calcado', 'calçado', 'amazon', 'mercadolivre', 'mercado livre')) return '🛍️'
+  if (has('pet', 'pets', 'cachorro', 'gato')) return '🐾'
+  if (has('viagem', 'passagem', 'hotel')) return '✈️'
+  if (has('investimento', 'investimentos', 'aporte')) return '📈'
+  if (has('presente', 'doacao', 'doação')) return '🎁'
+  return null
+}
+
+const iconPresets = {
+  expense: [
+    { label: 'Moradia', icon: '🏠' },
+    { label: 'Alimentação', icon: '🍽️' },
+    { label: 'Mercado', icon: '🛒' },
+    { label: 'Transporte', icon: '🚗' },
+    { label: 'Saúde', icon: '🩺' },
+    { label: 'Educação', icon: '🎓' },
+    { label: 'Lazer', icon: '🎬' },
+    { label: 'Assinaturas', icon: '🔁' },
+    { label: 'Internet', icon: '📶' },
+    { label: 'Contas', icon: '💡' },
+    { label: 'Impostos', icon: '🧾' },
+    { label: 'Compras', icon: '🛍️' },
+    { label: 'Viagem', icon: '✈️' },
+    { label: 'Pets', icon: '🐾' },
+    { label: 'Presentes', icon: '🎁' },
+  ],
+  income: [
+    { label: 'Salário', icon: '💼' },
+    { label: 'Vendas', icon: '🧾' },
+    { label: 'Consultoria', icon: '🧑‍💻' },
+    { label: 'Rendimentos', icon: '💰' },
+    { label: 'Aluguel', icon: '🏠' },
+    { label: 'Reembolso', icon: '🧷' },
+  ],
+}
+
 export default function Categories() {
   const {
     activeEntity,
@@ -63,6 +133,7 @@ export default function Categories() {
   const [color, setColor] = useState('#6C3AFF')
   const [lockedType, setLockedType] = useState(false)
   const [dreGroup, setDreGroup] = useState('')
+  const [iconDirty, setIconDirty] = useState(false)
 
   useEffect(() => {
     if (!isFormOpen) return
@@ -81,6 +152,7 @@ export default function Categories() {
       const rawDre = String(cat.dreGroup || '').trim()
       if (rawDre) setDreGroup(rawDre)
       else setDreGroup((cat.type || 'expense') === 'income' ? 'Receita operacional' : 'Despesas administrativas')
+      setIconDirty(true)
       return
     }
 
@@ -91,7 +163,18 @@ export default function Categories() {
     setColor('#6C3AFF')
     setLockedType(false)
     setDreGroup((presetType === 'income' ? 'income' : 'expense') === 'income' ? 'Receita operacional' : 'Despesas administrativas')
+    setIconDirty(false)
   }, [categoryUsage, isFormOpen, modalOpen])
+
+  useEffect(() => {
+    if (!isFormOpen) return
+    if (editingId) return
+    if (iconDirty) return
+    const next = guessIconForCategory(name, type)
+    if (!next) return
+    if ((icon || '').trim() && (icon || '').trim() !== '🏷️') return
+    setIcon(next)
+  }, [editingId, icon, iconDirty, isFormOpen, name, type])
 
   const submit = () => {
     const cleanedName = (name || '').trim()
@@ -240,8 +323,34 @@ export default function Categories() {
                   <label className="text-xs font-semibold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-muted)' }}>
                     Ícone
                   </label>
-                  <input className="input-field" value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="Ex: 🍽️" />
+                  <input
+                    className="input-field"
+                    value={icon}
+                    onChange={(e) => {
+                      setIcon(e.target.value)
+                      setIconDirty(true)
+                    }}
+                    placeholder="Ex: 🍽️"
+                  />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {(type === 'income' ? iconPresets.income : iconPresets.expense).map(p => (
+                  <button
+                    key={`${type}-${p.label}`}
+                    onClick={() => {
+                      setIcon(p.icon)
+                      setIconDirty(true)
+                    }}
+                    className="px-3 py-2 rounded-xl text-sm flex items-center gap-2 transition-colors hover:bg-[var(--surface-2)]"
+                    style={{ border: '1px solid var(--border-default)', color: 'var(--text-primary)' }}
+                    type="button"
+                  >
+                    <span className="text-base">{p.icon}</span>
+                    <span>{p.label}</span>
+                  </button>
+                ))}
               </div>
 
               {isPJContext && (
