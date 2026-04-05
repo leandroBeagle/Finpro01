@@ -87,6 +87,21 @@ const isLockedMonth = (lockedMonths, workspaceId, monthKey) => {
 const createEmptyCloudState = ({ ownerEmail, ownerName }) => {
   const ownerId = 'user-owner'
   const workspaceId = DEFAULT_WORKSPACE
+  const baseCategories = [
+    { id: 'cat-expense-moradia', workspaceId, name: 'Moradia', icon: '🏠', color: '#45B7D1', type: 'expense' },
+    { id: 'cat-expense-alimentacao', workspaceId, name: 'Alimentação', icon: '🍽️', color: '#FF6B6B', type: 'expense' },
+    { id: 'cat-expense-transporte', workspaceId, name: 'Transporte', icon: '🚗', color: '#4ECDC4', type: 'expense' },
+    { id: 'cat-expense-saude', workspaceId, name: 'Saúde', icon: '🩺', color: '#96CEB4', type: 'expense' },
+    { id: 'cat-expense-educacao', workspaceId, name: 'Educação', icon: '🎓', color: '#FFEAA7', type: 'expense' },
+    { id: 'cat-expense-assinaturas', workspaceId, name: 'Assinaturas', icon: '🔁', color: '#A29BFE', type: 'expense' },
+    { id: 'cat-expense-impostos', workspaceId, name: 'Impostos', icon: '🧾', color: '#636E72', type: 'expense' },
+    { id: 'cat-expense-outros', workspaceId, name: 'Outros', icon: '🏷️', color: '#6C3AFF', type: 'expense' },
+    { id: 'cat-income-salario', workspaceId, name: 'Salário', icon: '💼', color: '#00D68F', type: 'income' },
+    { id: 'cat-income-vendas', workspaceId, name: 'Vendas', icon: '🧾', color: '#00B894', type: 'income' },
+    { id: 'cat-income-servicos', workspaceId, name: 'Serviços', icon: '🧑‍💻', color: '#3B82F6', type: 'income' },
+    { id: 'cat-income-rendimentos', workspaceId, name: 'Rendimentos', icon: '💰', color: '#FFAA2C', type: 'income' },
+    { id: 'cat-income-outros', workspaceId, name: 'Outras receitas', icon: '🏷️', color: '#6C3AFF', type: 'income' },
+  ]
   return {
     ui: {
       activeEntity: NO_ENTITY,
@@ -125,7 +140,7 @@ const createEmptyCloudState = ({ ownerEmail, ownerName }) => {
       }],
       entities: [],
       accounts: [],
-      categories: [],
+      categories: baseCategories,
       transactions: [],
       bills: [],
       receivables: [],
@@ -2806,6 +2821,7 @@ export function AppProvider({ children }) {
     setState(prev => {
       const user = getUserById(prev.data, prev.ui.currentUserId) || prev.data.users?.[0] || null
       if (!user) return prev
+      const wsId = getWorkspaceIdForUser(user)
 
       const {
         type, // expense, income
@@ -2825,6 +2841,17 @@ export function AppProvider({ children }) {
       } = payload
 
       if (!totalAmount || installments < 1) return prev
+      if (!entityId || entityId === 'all' || entityId === NO_ENTITY) return prev
+      if (!entityExists(prev.data.entities.filter(e => inWorkspace(e, wsId)), entityId)) return prev
+      if (!userCanEditEntity(user, entityId)) return prev
+      if ((paymentMethod === 'account' || paymentMethod === 'cash') && !accountId) return prev
+      if (paymentMethod === 'credit_card' && !cardId) return prev
+
+      const categoryFallback = categoryId || (
+        (prev.data.categories || [])
+          .filter(c => inWorkspace(c, wsId) && c.type === (type === 'income' ? 'income' : 'expense'))
+          .map(c => c.id)[0] || null
+      )
       const installmentAmount = Number((totalAmount / installments).toFixed(2))
       const groupId = makeId('grp')
       
@@ -2842,12 +2869,13 @@ export function AppProvider({ children }) {
             const card = nextData.creditCards[cardIdx]
             const purchase = {
               id: makeId('cp'),
+              workspaceId: wsId,
               description: installmentDesc,
               amount: installmentAmount,
               installments,
               currentInstallment,
               date,
-              categoryId,
+              categoryId: categoryFallback,
               groupId,
               createdAt: new Date().toISOString(),
               createdBy: user.id
@@ -2863,8 +2891,9 @@ export function AppProvider({ children }) {
           // Add to bills
           const bill = {
             id: makeId('bill'),
+            workspaceId: wsId,
             entityId,
-            categoryId,
+            categoryId: categoryFallback,
             costCenterId,
             contactId,
             description: installmentDesc,
@@ -2881,9 +2910,10 @@ export function AppProvider({ children }) {
           // Add to transactions (Account/Cash)
           const tx = {
             id: makeId('tx'),
+            workspaceId: wsId,
             entityId,
             accountId,
-            categoryId,
+            categoryId: categoryFallback,
             costCenterId,
             contactId,
             type,
