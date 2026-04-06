@@ -40,10 +40,22 @@ export default function Receivables() {
   const monthRecs = useMemo(() => allRecs.filter(r => (r.dueDate || '').slice(0, 7) === monthKey), [allRecs, monthKey])
   const pending = useMemo(() => monthRecs.filter(r => r.status === 'pending').sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [monthRecs])
   const received = useMemo(() => monthRecs.filter(r => r.status === 'received').sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [monthRecs])
-  const visibleRecs = view === 'received' ? received : pending
+  const today = new Date()
+  const todayKey = today.toISOString().slice(0, 10)
+  const overdueRecs = useMemo(() => {
+    return (allRecs || [])
+      .filter(r => r.status === 'pending' && r.dueDate && r.dueDate < todayKey)
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
+  }, [allRecs, todayKey])
+
+  const overduePreviousMonths = useMemo(() => overdueRecs.filter(r => (r.dueDate || '').slice(0, 7) < monthKey), [monthKey, overdueRecs])
+  const overdueTotal = useMemo(() => overdueRecs.reduce((s, r) => s + Number(r.amount || 0), 0), [overdueRecs])
+
+  const visibleRecs = view === 'received'
+    ? received
+    : (view === 'overdue' ? overdueRecs : pending)
 
   const totalPending = pending.reduce((s, r) => s + r.amount, 0)
-  const today = new Date()
 
   const incomeCategories = useMemo(() => categories.filter(c => c.type === 'income'), [categories])
 
@@ -214,26 +226,61 @@ export default function Receivables() {
         </div>
       </div>
 
+      {overdueRecs.length > 0 && view !== 'overdue' && (
+        <div className="glass-card p-4 flex items-center justify-between gap-4" style={{ border: '1px solid rgba(255,71,87,0.25)' }}>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(255,71,87,0.12)' }}>
+              <Clock size={20} style={{ color: '#FF4757' }} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                Você tem {overdueRecs.length} recebível{overdueRecs.length === 1 ? '' : 'eis'} em atraso ({formatCurrency(overdueTotal)})
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                {overduePreviousMonths.length > 0
+                  ? `${overduePreviousMonths.length} de meses anteriores`
+                  : 'Atrasos no mês atual'}
+              </p>
+            </div>
+          </div>
+          <button
+            className="px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+            style={{ background: 'rgba(255,71,87,0.14)', color: '#FF4757' }}
+            onClick={() => setView('overdue')}
+          >
+            Ver atrasadas
+          </button>
+        </div>
+      )}
+
       <div className="glass-card overflow-hidden">
         <div className="px-5 py-3 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div className="flex items-center gap-2">
-            <Calendar size={16} style={{ color: 'var(--text-muted)' }} />
-            <span className="text-sm font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>{monthLabel}</span>
+            {view === 'overdue'
+              ? <Clock size={16} style={{ color: '#FF4757' }} />
+              : <Calendar size={16} style={{ color: 'var(--text-muted)' }} />}
+            <span className="text-sm font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>
+              {view === 'overdue' ? 'Atrasadas' : monthLabel}
+            </span>
           </div>
           <div className="flex items-center gap-2">
-            <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(-1)}>
-              <ChevronLeft size={16} style={{ color: 'var(--text-muted)' }} />
-            </button>
-            <input
-              type="month"
-              className="input-field text-sm"
-              value={monthKey}
-              onChange={(e) => setMonthKey(e.target.value)}
-              style={{ width: 160 }}
-            />
-            <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(1)}>
-              <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
-            </button>
+            {view !== 'overdue' && (
+              <>
+                <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(-1)}>
+                  <ChevronLeft size={16} style={{ color: 'var(--text-muted)' }} />
+                </button>
+                <input
+                  type="month"
+                  className="input-field text-sm"
+                  value={monthKey}
+                  onChange={(e) => setMonthKey(e.target.value)}
+                  style={{ width: 160 }}
+                />
+                <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(1)}>
+                  <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
+                </button>
+              </>
+            )}
             <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--surface-1)' }}>
               <button
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
@@ -249,6 +296,13 @@ export default function Receivables() {
               >
                 Recebidos
               </button>
+              <button
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style={{ background: view === 'overdue' ? 'var(--surface-0)' : 'transparent', color: view === 'overdue' ? 'var(--text-primary)' : (overdueRecs.length > 0 ? '#FF4757' : 'var(--text-muted)') }}
+                onClick={() => setView('overdue')}
+              >
+                Atrasadas{overdueRecs.length > 0 ? ` (${overdueRecs.length})` : ''}
+              </button>
             </div>
           </div>
         </div>
@@ -256,8 +310,14 @@ export default function Receivables() {
         {visibleRecs.length === 0 && (
           <EmptyState
             icon={ArrowUpRight}
-            title={view === 'received' ? 'Nenhum recebível recebido' : 'Nenhum recebível pendente'}
-            description={view === 'received' ? 'Não existem recebíveis recebidos neste mês.' : 'Não existem recebíveis a receber neste mês.'}
+            title={view === 'received'
+              ? 'Nenhum recebível recebido'
+              : (view === 'overdue' ? 'Nenhum recebível em atraso' : 'Nenhum recebível pendente')}
+            description={view === 'received'
+              ? 'Não existem recebíveis recebidos neste mês.'
+              : (view === 'overdue'
+                ? 'Não existem recebíveis vencidos em aberto.'
+                : 'Não existem recebíveis a receber neste mês.')}
             action={view === 'received' ? null : 'Criar recebível'}
             onAction={view === 'received' ? null : () => openModal('receivable-form', { mode: 'create', entityId: activeEntity })}
           />

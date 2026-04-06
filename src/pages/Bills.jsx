@@ -41,10 +41,22 @@ export default function Bills() {
   const monthBills = useMemo(() => (allBills || []).filter(b => (b.dueDate || '').slice(0, 7) === monthKey), [allBills, monthKey])
   const pending = useMemo(() => monthBills.filter(b => b.status === 'pending').sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [monthBills])
   const paid = useMemo(() => monthBills.filter(b => b.status === 'paid').sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [monthBills])
-  const visibleBills = view === 'paid' ? paid : pending
+  const today = new Date()
+  const todayKey = today.toISOString().slice(0, 10)
+  const overdueBills = useMemo(() => {
+    return (allBills || [])
+      .filter(b => b.status === 'pending' && b.dueDate && b.dueDate < todayKey)
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
+  }, [allBills, todayKey])
+
+  const overduePreviousMonths = useMemo(() => overdueBills.filter(b => (b.dueDate || '').slice(0, 7) < monthKey), [monthKey, overdueBills])
+  const overdueTotal = useMemo(() => overdueBills.reduce((s, b) => s + Number(b.amount || 0), 0), [overdueBills])
+
+  const visibleBills = view === 'paid'
+    ? paid
+    : (view === 'overdue' ? overdueBills : pending)
 
   const totalPending = pending.reduce((s, b) => s + b.amount, 0)
-  const today = new Date()
 
   const expenseCategories = useMemo(() => categories.filter(c => c.type === 'expense'), [categories])
 
@@ -373,26 +385,61 @@ export default function Bills() {
         </div>
       </div>
 
+      {overdueBills.length > 0 && view !== 'overdue' && (
+        <div className="glass-card p-4 flex items-center justify-between gap-4" style={{ border: '1px solid rgba(255,71,87,0.25)' }}>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(255,71,87,0.12)' }}>
+              <AlertCircle size={20} style={{ color: '#FF4757' }} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                Você tem {overdueBills.length} conta{overdueBills.length === 1 ? '' : 's'} em atraso ({formatCurrency(overdueTotal)})
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                {overduePreviousMonths.length > 0
+                  ? `${overduePreviousMonths.length} de meses anteriores`
+                  : 'Atrasos no mês atual'}
+              </p>
+            </div>
+          </div>
+          <button
+            className="px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+            style={{ background: 'rgba(255,71,87,0.14)', color: '#FF4757' }}
+            onClick={() => setView('overdue')}
+          >
+            Ver atrasadas
+          </button>
+        </div>
+      )}
+
       <div className="glass-card overflow-hidden">
         <div className="px-5 py-3 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--border-default)' }}>
           <div className="flex items-center gap-2">
-            <Calendar size={16} style={{ color: 'var(--text-muted)' }} />
-            <span className="text-sm font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>{monthLabel}</span>
+            {view === 'overdue'
+              ? <AlertCircle size={16} style={{ color: '#FF4757' }} />
+              : <Calendar size={16} style={{ color: 'var(--text-muted)' }} />}
+            <span className="text-sm font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>
+              {view === 'overdue' ? 'Atrasadas' : monthLabel}
+            </span>
           </div>
           <div className="flex items-center gap-2">
-            <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(-1)}>
-              <ChevronLeft size={16} style={{ color: 'var(--text-muted)' }} />
-            </button>
-            <input
-              type="month"
-              className="input-field text-sm"
-              value={monthKey}
-              onChange={(e) => setMonthKey(e.target.value)}
-              style={{ width: 160 }}
-            />
-            <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(1)}>
-              <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
-            </button>
+            {view !== 'overdue' && (
+              <>
+                <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(-1)}>
+                  <ChevronLeft size={16} style={{ color: 'var(--text-muted)' }} />
+                </button>
+                <input
+                  type="month"
+                  className="input-field text-sm"
+                  value={monthKey}
+                  onChange={(e) => setMonthKey(e.target.value)}
+                  style={{ width: 160 }}
+                />
+                <button className="p-2 rounded-xl hover:bg-[var(--surface-2)] transition-colors" onClick={() => shiftMonth(1)}>
+                  <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
+                </button>
+              </>
+            )}
             <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--surface-1)' }}>
               <button
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
@@ -408,6 +455,13 @@ export default function Bills() {
               >
                 Pagas
               </button>
+              <button
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style={{ background: view === 'overdue' ? 'var(--surface-0)' : 'transparent', color: view === 'overdue' ? 'var(--text-primary)' : (overdueBills.length > 0 ? '#FF4757' : 'var(--text-muted)') }}
+                onClick={() => setView('overdue')}
+              >
+                Atrasadas{overdueBills.length > 0 ? ` (${overdueBills.length})` : ''}
+              </button>
             </div>
           </div>
         </div>
@@ -415,8 +469,12 @@ export default function Bills() {
         {visibleBills.length === 0 && (
           <EmptyState
             icon={AlertCircle}
-            title={view === 'paid' ? 'Nenhuma conta paga' : 'Nenhuma conta pendente'}
-            description={view === 'paid' ? 'Não existem contas pagas neste mês.' : 'Não existem contas a pagar neste mês.'}
+            title={view === 'paid' ? 'Nenhuma conta paga' : (view === 'overdue' ? 'Nenhuma conta em atraso' : 'Nenhuma conta pendente')}
+            description={view === 'paid'
+              ? 'Não existem contas pagas neste mês.'
+              : (view === 'overdue'
+                ? 'Não existem contas vencidas em aberto.'
+                : 'Não existem contas a pagar neste mês.')}
             action={view === 'paid' ? null : 'Criar conta a pagar'}
             onAction={view === 'paid' ? null : () => openModal('bill-form', { mode: 'create', entityId: activeEntity })}
           />
